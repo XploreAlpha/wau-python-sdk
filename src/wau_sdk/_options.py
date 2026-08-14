@@ -76,7 +76,7 @@ class ClientOptions:
     retry: RetryConfig = field(default_factory=RetryConfig)
     circuit: CircuitConfig = field(default_factory=CircuitConfig)
     auth: AuthConfig | None = None
-    user_agent: str = "wau-python-sdk/0.6.0-preview.1"
+    user_agent: str = "wau-python-sdk/1.3.4"
     transport: Any = None  # httpx.Client/AsyncClient 注入点(测试/代理)
 
     # v1.3.1 M11 P4 (I 子项) — 单独配置 wau-registry HTTP base URL
