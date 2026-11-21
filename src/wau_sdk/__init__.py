@@ -97,7 +97,23 @@ from wau_sdk.universe_labels import (
     log_labels_validation,
 )
 
-__version__ = "1.3.4"
+# ★ 2026-11-19:intent 服务从 gRPC stub 改成实装 HTTP 后新增的 DTO
+from wau_sdk.intent import (
+    AsyncIntentService,
+    IntentAgentScore,
+    IntentEntry,
+    IntentService,
+)
+
+# ★ 2026-11-19:A2A v1.0 客户端
+from wau_sdk.a2a_client import (
+    A2AClient,
+    AsyncA2AClient,
+    METHOD_SEND_MESSAGE,
+    A2A_PROTOCOL_VERSION,
+)
+
+__version__ = "1.4.0"
 
 __all__ = [
     # Client
@@ -137,6 +153,16 @@ __all__ = [
     "DecisionInfo",
     "Candidate",
     "IntentDTO",
+    # ★ 2026-11-19 — intent 实装后的 DTO / 服务
+    "IntentService",
+    "AsyncIntentService",
+    "IntentEntry",
+    "IntentAgentScore",
+    # ★ 2026-11-19 — A2A v1.0 客户端
+    "A2AClient",
+    "AsyncA2AClient",
+    "METHOD_SEND_MESSAGE",
+    "A2A_PROTOCOL_VERSION",
     # v0.8.0 M3-2B
     "LabelsValidationResult",
     "RESERVED_UNIVERSE_LABEL_KEYS",

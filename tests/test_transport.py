@@ -141,4 +141,7 @@ def test_transport_user_agent_header(mock_kernel: respx.MockRouter) -> None:
         c.agents.health()
 
     assert "wau-python-sdk" in captured_ua["User-Agent"]
-    assert "0.6.0-preview.1" in captured_ua["User-Agent"]
+    # ★ 2026-11-19:UA 里的版本号跟 SDK 版本对齐(v1.4.0)。
+    # 旧断言写死 "0.6.0-preview.1"(那是 2026-06 的 preview 版本号)⇒
+    # 从 v1.3.4 起就一直失败(基线红)⇒ 现在改成跟 __version__ 对齐。
+    assert wau_sdk.__version__ in captured_ua["User-Agent"]

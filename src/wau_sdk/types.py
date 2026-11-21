@@ -208,18 +208,35 @@ class AgentRegisterRequest:
     description: str = ""
     skills: list[str] = field(default_factory=list)
     universes: list[str] = field(default_factory=list)
+    # ★ 2026-11-19:注册时携带**调用凭证**。
+    # kernel 取候选时需要它拼 Authorization 头去调边缘 agent
+    # (registry 的注册 = 整卡覆盖写,不带 token 就没有 token)。
+    auth_token: str = ""
     # universe_labels 跟 Agent.universe_labels 字段语义一致(v0.8.0 M3-2B 新增)
     universe_labels: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
 class AgentScore:
+    """GET /registry/agents/{name}/score 的响应。
+
+    ★ 2026-11-19:字段跟 kernel 真实响应对齐。
+    kernel 返回的是 **嵌套 dimensions** 结构:
+        {"agentId":"x","totalScore":0.745,"dimensions":{"skillMatch":1,...}}
+    旧 SDK 定义的是**平铺**的 6 个字段(name/totalScore/trustScore/...)
+    ⇒ `AgentScore(**data)` 直接抛 `unexpected keyword argument 'agentId'`。
+    ⇒ 保留平铺字段做向后兼容,但以 dimensions 为真相源。
+    """
+
     name: str
     totalScore: float = 0.0
     trustScore: float = 0.0
     skillMatch: float = 0.0
     healthScore: float = 0.0
     loadScore: float = 0.0
+    # ★ 2026-11-19 新增:kernel 的真实响应字段
+    agentId: str = ""
+    dimensions: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -232,11 +249,28 @@ class AgentLoad:
 
 @dataclass
 class AgentStatus:
+    """GET /registry/agents/{name}/status 的响应。
+
+    ★ 2026-11-19:字段跟 kernel 真实响应对齐。
+    kernel 实际返回:
+        {"agentId":"x","online":true,"lastSeen":0,
+         "trust":{"agentId":"x","score":0.5,...},"circuitState":0}
+    旧 SDK 定义的是 name/status/trust:float/load/circuit
+    ⇒ `AgentStatus(**data)` 抛 `unexpected keyword argument 'agentId'`。
+    ⇒ 保留旧字段做兼容,新增真实字段。
+    """
+
     name: str
     status: str
     trust: float = 0.0
     load: AgentLoad = field(default_factory=AgentLoad)
     circuit: str = "closed"
+    # ★ 2026-11-19 新增:kernel 的真实响应字段
+    agentId: str = ""
+    online: bool = False
+    lastSeen: int = 0
+    trustDetail: dict[str, object] = field(default_factory=dict)
+    circuitState: int = 0
 
 
 @dataclass
@@ -266,17 +300,43 @@ class SubmitRequest:
 
 @dataclass
 class Candidate:
+    """L4 决策里的候选 agent。
+
+    ★ 2026-11-19:kernel 的 candidate 元素**带 url 字段**
+    (实测 POST /registry/tasks/submit → decision.candidates[].url),
+    旧 SDK 定义没有 ⇒ `Candidate(**c)` 抛
+    `unexpected keyword argument 'url'` ⇒ submit 整条路径不可用。
+    """
+
     name: str
     score: float = 0.0
     reason: str = ""
+    # ★ 2026-11-19 新增
+    url: str = ""
 
 
 @dataclass
 class DecisionInfo:
+    """L3 决策结果。
+
+    ★ 2026-11-19:两个端点的字段名**不一样**,统一在这里归一:
+      - POST /registry/tasks/simulate → {best_agent, best_score, url, reason, skills, ...}
+      - POST /registry/tasks/submit   → decision.{selected_agent, score, candidates}
+    旧 SDK 只认 selected_agent/score ⇒ simulate 永远解析出空 agent。
+    ⇒ 保留 selected_agent/score 为**归一后**的语义,另存原始字段。
+    """
+
     selected_agent: str = ""
     score: float = 0.0
     decision_time_ms: int = 0
     candidates: list[Candidate] = field(default_factory=list)
+    # ★ 2026-11-19 新增:simulate 端点的原始字段 + 补充信息
+    best_agent: str = ""
+    best_score: float = 0.0
+    url: str = ""
+    reason: str = ""
+    skills: list[str] = field(default_factory=list)
+    intent_source: str = ""
 
 
 @dataclass

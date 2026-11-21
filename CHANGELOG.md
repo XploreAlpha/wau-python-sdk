@@ -24,6 +24,46 @@ schema `properties` keys, but the **JSON-RPC envelope + wire format MUST match**
 
 ---
 
+## [1.4.0] - 2026-11-19 — "Opal" — ★ intent 实装 + A2A v1.0 客户端
+
+### Fixed
+
+- **★ 解析层跟 kernel 真实响应脱节(实测发现,对着生产服务器 100.125.139.145)**
+  - `agents.list` —— kernel 的 `GET /registry/agents` 返回**裸数组**(不是 `{agents:[...]}`)
+    ⇒ 旧解析直接抛 `TypeError` ⇒ **整个方法不可用**。
+  - `agents.get` —— kernel 返回 `{agentId, online, lastSeen, trust:{...}, circuitState}`
+    ⇒ 旧解析抛 `unexpected keyword argument 'agentId'`。
+  - `agents.score` —— kernel 返回 `{agentId, totalScore, dimensions:{15 维}}`
+    ⇒ 旧解析抛 `unexpected keyword argument 'agentId'`;平铺字段现在从 `dimensions` 回填。
+  - `tasks.submit` —— kernel 的 candidate 元素带 `url` 字段
+    ⇒ 旧解析抛 `unexpected keyword argument 'url'` ⇒ **submit 整条路径不可用**。
+  - `tasks.simulate` —— kernel 返回 `best_agent` / `best_score`(不是 `selected_agent` / `score`)
+    ⇒ 旧解析永远得到空 agent。
+  - 修法:全部改成**显式取字段**,未知字段忽略;两种形状都兼容。
+
+### Added
+
+- **★ `IntentService` 从 gRPC stub 改成实装 HTTP**
+  - 之前 4 个方法全部 `raise WauNotImplementedError("P2 gRPC stub, M3.1 实装")` —— M3.1 一直没做。
+  - 但 kernel 早就有可用端点(实测确认):
+    `POST /v1/intent/parse` → `{intent:{type, required_skills, urgency, estimated_complexity, source_universe}}`
+    `POST /v1/intent/score` → `{scores:[{AgentID, TotalScore, Dimensions, Rank}]}`
+  - ⇒ 现在的 5 个方法:`parse_intent` / `score_agents` / `recommend` / `list_agents` / `health_check`。
+  - ⚠️ `/v1/intent/score` 的 score 元素用 **Go 字段名**(`AgentID`/`TotalScore`/`Dimensions`)
+    —— 因为 `internal/scoring.AgentScore` 没 json tag;解析时两套拼写都认。
+
+- **★ `A2AClient` / `AsyncA2AClient` —— A2A v1.0 客户端(全新)**
+  - 5 个 SDK 之前**都没有** A2A 客户端(只有 MCP 的 `send_message` tool,那走 MCP 不是 A2A)。
+  - 线格式(实测,对着 hermes-shop01:9901):
+    方法名 `SendMessage`(首字母大写)+ **每次必带 `A2A-Version: 1.0` 头**
+    (缺失或值不匹配服务端直接拒)+ 可选 `Authorization: Bearer <peer token>`。
+  - `send_message` 返回原始 JSON-RPC result;`send_text` 直接返回文本
+    (覆盖 v1.0 的 task 分支 / message 分支 / legacy v0.3.0 顶层分支三种形状)。
+  - `Transport.request` 扩展:支持**绝对 URL**(连别的 agent)+ 自定义 header + 单次超时覆盖。
+
+- `AgentRegisterRequest` 加 `auth_token` 字段(注册时携带**调用凭证**;
+  kernel 之前不读这个字段 ⇒ 发了也被丢)。
+
 ## [1.3.4] - 2026-08-14
 
 First tagged release to include the MCP SSE streaming client and the `WauWorkflow` dataclasses, both

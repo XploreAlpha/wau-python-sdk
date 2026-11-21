@@ -20,6 +20,7 @@ from wau_sdk.agent_runtime import AgentRuntimeService, AsyncAgentRuntimeService 
 from wau_sdk.chat import AsyncChatService, ChatService  # v0.9.0 M3 §3.7
 from wau_sdk.handshake import AsyncHandshakeService, HandshakeService  # v0.8.0 M5-1 B.1
 from wau_sdk.intent import AsyncIntentService, IntentService
+from wau_sdk.a2a_client import A2AClient, AsyncA2AClient
 from wau_sdk.kernel import AsyncKernelService, KernelService
 from wau_sdk.tasks import AsyncTasksService, TasksService
 
@@ -58,6 +59,7 @@ class Client:
             base_url=base_url,
             options=self._options,
             signer=self._signer,
+            api_key=self._options.api_key,
             circuit=self._circuit,
         )
 
@@ -68,10 +70,11 @@ class Client:
         self.kernel = KernelService(self)
         self.agents = AgentsService(self)
         self.tasks = TasksService(self)
-        self.intent = IntentService()
+        self.intent = IntentService(self)
         self.handshake = HandshakeService(self)  # v0.8.0 M5-1 B.1
         self.chat = ChatService(self)  # v0.9.0 M3 §3.7
         self.agent_runtime = AgentRuntimeService(self)  # v1.3.1 M11 P2
+        self.a2a = A2AClient(self)  # ★ 2026-11-19:A2A v1.0 客户端
 
     @property
     def base_url(self) -> str:
@@ -130,6 +133,7 @@ class AsyncClient:
             base_url=base_url,
             options=self._options,
             signer=self._signer,
+            api_key=self._options.api_key,
             circuit=self._circuit,
         )
 
@@ -138,10 +142,11 @@ class AsyncClient:
         self.kernel = AsyncKernelService(self)
         self.agents = AsyncAgentsService(self)
         self.tasks = AsyncTasksService(self)
-        self.intent = AsyncIntentService()
+        self.intent = AsyncIntentService(self)
         self.handshake = AsyncHandshakeService(self)  # v0.8.0 M5-1 B.1
         self.chat = AsyncChatService(self)  # v0.9.0 M3 §3.7
         self.agent_runtime = AsyncAgentRuntimeService(self)  # v1.3.1 M11 P2
+        self.a2a = AsyncA2AClient(self)  # ★ 2026-11-19:A2A v1.0 客户端
 
     @property
     def base_url(self) -> str:

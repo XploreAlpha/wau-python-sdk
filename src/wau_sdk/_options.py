@@ -76,7 +76,19 @@ class ClientOptions:
     retry: RetryConfig = field(default_factory=RetryConfig)
     circuit: CircuitConfig = field(default_factory=CircuitConfig)
     auth: AuthConfig | None = None
-    user_agent: str = "wau-python-sdk/1.3.4"
+
+    # 2026-11-20:静态 Bearer 凭据(不走 HS256 签名)
+    #
+    # 场景:Hermes 租户容器要经 **WAU Edge 网关** 调 kernel —— 网关认的是
+    # **租户客户 key**(`wau_sk_…`),不是 HS256 JWT。
+    # ⇒ 这时用 api_key 直接发 `Bearer <key>`,网关验完会换成租户的上游凭据
+    #    并注入 X-WAU-Tenant(租户身份由网关判定,客户端伪造不了)。
+    #
+    # 优先级:有 auth(HS256 signer)时用签名;否则用 api_key;都没有 = 不带 Authorization。
+    #
+    # ⚠️ 别把 api_key 打进日志。
+    api_key: str = ""
+    user_agent: str = "wau-python-sdk/1.4.0"
     transport: Any = None  # httpx.Client/AsyncClient 注入点(测试/代理)
 
     # v1.3.1 M11 P4 (I 子项) — 单独配置 wau-registry HTTP base URL

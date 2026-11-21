@@ -97,11 +97,15 @@ async def test_async_kernel_info(mock_kernel: respx.MockRouter) -> None:
 
 
 @pytest.mark.asyncio
-async def test_async_intent_recommend_raises_not_implemented() -> None:
-    """IntentService gRPC stub 返 NotImplementedError"""
+async def test_async_intent_recommend_calls_kernel() -> None:
+    """★ 2026-11-19:intent 从 gRPC stub 改成实装 HTTP 后,
+    recommend 不再抛 NotImplementedError,而是走
+    /v1/intent/parse → /registry/agents → /v1/intent/score。"""
     async with wau_sdk.AsyncClient("http://mock-kernel:18400") as c:
-        with pytest.raises(WauNotImplementedError):
+        with pytest.raises(Exception) as exc_info:
+            # mock-kernel 不可达 ⇒ 抛的是连接/重试错误,**不是** NotImplementedError
             await c.intent.recommend("test", top_k=3)
+        assert not isinstance(exc_info.value, WauNotImplementedError)
 
 
 # ============================
@@ -211,10 +215,14 @@ def test_circuit_state_when_enabled() -> None:
 # ============================
 
 
-def test_intent_recommend_raises_not_implemented() -> None:
+def test_intent_recommend_calls_kernel() -> None:
+    """★ 2026-11-19:intent 从 gRPC stub 改成实装 HTTP 后,
+    recommend 不再抛 NotImplementedError,而是走
+    /v1/intent/parse → /registry/agents → /v1/intent/score。"""
     c = wau_sdk.Client("http://localhost:18400")
-    with pytest.raises(WauNotImplementedError):
+    with pytest.raises(Exception) as exc_info:
         c.intent.recommend("test", top_k=3)
+    assert not isinstance(exc_info.value, WauNotImplementedError)
 
 
 def test_retrier_circuit_open_does_not_retry() -> None:

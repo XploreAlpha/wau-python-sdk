@@ -75,11 +75,13 @@ class Transport:
         base_url: str,
         options: ClientOptions,
         signer: Signer | None = None,
+        api_key: str = "",
         circuit: Breaker | None = None,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._options = options
         self._signer = signer
+        self._api_key = api_key
         self._circuit = circuit
         # httpx.Client(允许外部注入 transport 便于测试)
         self._http = options.transport or httpx.Client(
@@ -94,13 +96,20 @@ class Transport:
         return self._http
 
     def _build_headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
-        """构建请求 headers(包含 Bearer token 如果有 signer)"""
+        """构建请求 headers(包含 Bearer token 如果有 signer)
+
+        ★ 2026-11-19:extra 里的 `Authorization` **覆盖** signer 生成的
+        (A2A 客户端要带 agent 自己的 peer token,不是 kernel 的 JWT)。
+        """
         headers: dict[str, str] = {
             "User-Agent": self._options.user_agent,
             "Accept": "application/json",
         }
         if self._signer is not None:
             headers["Authorization"] = f"Bearer {self._signer.sign()}"
+        elif self._api_key:
+            # 2026-11-20:静态 Bearer(网关认客户 key 的场景)
+            headers["Authorization"] = f"Bearer {self._api_key}"
         if extra:
             headers.update(extra)
         return headers
@@ -111,14 +120,20 @@ class Transport:
         path: str,
         body: Any = None,
         params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        timeout_ms: int | None = None,
     ) -> Any:
         """执行一次 HTTP 请求,返回解析后的 JSON
 
         Args:
             method: GET/POST/PUT/DELETE
-            path: 端点路径(以 / 开头,会拼到 base_url)
+            path: 端点路径(以 / 开头,会拼到 base_url);
+                **绝对 URL**(http://…)则直接用,不改 host
+                (A2A 客户端要连**别的** agent 的地址,不是 kernel)
             body: 请求 body(可 JSON marshal)
             params: query string 参数
+            headers: 额外请求头(覆盖默认头;A2A 要带 A2A-Version)
+            timeout_ms: 本次请求的超时覆盖(ms)
 
         Returns:
             解析后的 JSON(任意类型,可能 None)
@@ -127,20 +142,29 @@ class Transport:
             APIError: HTTP 4xx/5xx
             httpx.RequestError: 网络错
         """
-        headers = self._build_headers()
+        req_headers = self._build_headers(headers)
         json_body: str | None = None
         if body is not None:
             json_body = json.dumps(body, default=str)
-            headers["Content-Type"] = "application/json"
+            req_headers["Content-Type"] = "application/json"
 
-        url = path if path.startswith("/") else f"/{path}"
+        # ★ 2026-11-19:支持绝对 URL(A2A 连别的 agent 用)
+        if path.startswith("http://") or path.startswith("https://"):
+            url = path
+        else:
+            url = path if path.startswith("/") else f"/{path}"
+
+        kwargs: dict[str, Any] = {}
+        if timeout_ms is not None:
+            kwargs["timeout"] = timeout_ms / 1000
 
         resp = self._http.request(
             method=method,
             url=url,
             params=params,
             content=json_body,
-            headers=headers,
+            headers=req_headers,
+            **kwargs,
         )
 
         # 4xx/5xx → APIError 子类
@@ -210,11 +234,13 @@ class AsyncTransport:
         base_url: str,
         options: ClientOptions,
         signer: Signer | None = None,
+        api_key: str = "",
         circuit: Breaker | None = None,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._options = options
         self._signer = signer
+        self._api_key = api_key
         self._circuit = circuit
         self._http = httpx.AsyncClient(
             base_url=self._base_url,
@@ -243,21 +269,33 @@ class AsyncTransport:
         path: str,
         body: Any = None,
         params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        timeout_ms: int | None = None,
     ) -> Any:
-        headers = self._build_headers()
+        """异步版 request —— 参数与同步版一致(见同步版的 docstring)。"""
+        req_headers = self._build_headers(headers)
         json_body: str | None = None
         if body is not None:
             json_body = json.dumps(body, default=str)
-            headers["Content-Type"] = "application/json"
+            req_headers["Content-Type"] = "application/json"
 
-        url = path if path.startswith("/") else f"/{path}"
+        # ★ 2026-11-19:支持绝对 URL(A2A 连别的 agent 用)
+        if path.startswith("http://") or path.startswith("https://"):
+            url = path
+        else:
+            url = path if path.startswith("/") else f"/{path}"
+
+        kwargs: dict[str, Any] = {}
+        if timeout_ms is not None:
+            kwargs["timeout"] = timeout_ms / 1000
 
         resp = await self._http.request(
             method=method,
             url=url,
             params=params,
             content=json_body,
-            headers=headers,
+            headers=req_headers,
+            **kwargs,
         )
 
         if resp.status_code >= 400:
