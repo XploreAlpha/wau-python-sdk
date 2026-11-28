@@ -110,6 +110,22 @@ class Transport:
         elif self._api_key:
             # 2026-11-20:静态 Bearer(网关认客户 key 的场景)
             headers["Authorization"] = f"Bearer {self._api_key}"
+        # ★ 2026-11-28:声明"调用方是我" ⇒ kernel 把我从候选里剔除。
+        #
+        # 事故背景:hermes 派活给 WAU → WAU 按卡片打分把它自己选成候选
+        # → 派活回给它 → 它的 skill 又让它派活 ⇒ 无限递归
+        # (实测烧掉 $14,822 / 3470 次调用)。
+        #
+        # ⚠️ 这个头**只做减法**(把自己踢出候选),不做加法(选别人)
+        # ⇒ 客户端谎报的收益是零(只会让自己不被选中)。
+        #
+        # 谁带:`options.auth.agent_name`(HS256 场景)或 `options.caller_agent`
+        # (静态 key 场景 —— 那种情况没有 signer,拿不到 agent_name)。
+        caller = self._options.caller_agent
+        if not caller and self._options.auth is not None:
+            caller = self._options.auth.agent_name
+        if caller:
+            headers["X-WAU-Caller-Agent"] = caller
         if extra:
             headers.update(extra)
         return headers
@@ -259,6 +275,17 @@ class AsyncTransport:
         }
         if self._signer is not None:
             headers["Authorization"] = f"Bearer {self._signer.sign()}"
+        elif self._api_key:
+            # 2026-11-20:静态 Bearer(网关认客户 key 的场景)
+            # ⚠️ 2026-11-28 补:异步侧原先漏了这个分支 ⇒ 用 api_key 的异步调用
+            #    根本没带 Authorization ⇒ 网关会拒。同步侧是对的。
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        # ★ 2026-11-28:声明"调用方是我"(同同步侧,见上面同步版的注释)
+        caller = self._options.caller_agent
+        if not caller and self._options.auth is not None:
+            caller = self._options.auth.agent_name
+        if caller:
+            headers["X-WAU-Caller-Agent"] = caller
         if extra:
             headers.update(extra)
         return headers

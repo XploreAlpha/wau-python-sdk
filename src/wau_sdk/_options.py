@@ -88,6 +88,23 @@ class ClientOptions:
     #
     # ⚠️ 别把 api_key 打进日志。
     api_key: str = ""
+
+    # ★ 2026-11-28:调用方 agent 名(声明"我是我")。
+    #
+    # 用途:kernel 的 L4 派活会把**自己**从候选里剔除,防"自派活死循环"
+    # (实测事故:hermes 派活给 WAU → WAU 派活回 hermes → hermes 又派活
+    # ⇒ 无限递归,烧掉 $14,822 / 3470 次调用 / 平均 prompt 73,774 token)。
+    #
+    # ⚠️ **这个头只做减法**(把自己踢出候选),不做加法(选别人)
+    # ⇒ 客户端谎报的收益是零(只会让自己不被选中)。
+    #
+    # 留空 ⇒ 不带这个头 ⇒ kernel 行为与升级前一致(向后兼容)。
+    #
+    # 什么时候需要显式设:
+    #   - 用 `auth`(HS256):SDK 自动取 `auth.agent_name` ⇒ 不用设
+    #   - 用 `api_key`(静态 key / 走网关):没有 signer ⇒ **要显式设**
+    caller_agent: str = ""
+
     user_agent: str = "wau-python-sdk/1.4.0"
     transport: Any = None  # httpx.Client/AsyncClient 注入点(测试/代理)
 
