@@ -20,6 +20,10 @@ class TasksService:
         body: dict[str, object] = {"prompt": req.prompt}
         if req.timeout_ms is not None:
             body["timeout_ms"] = req.timeout_ms
+        # ★ 2026-11-28 (B2):带 user_id ⇒ kernel 透传给 agent ⇒ agent 自己去
+        # 取权威客户档案,客户端不必抄变量进 prompt。
+        if req.user_id:
+            body["user_id"] = req.user_id
         data = self._transport.request("POST", "/registry/tasks/submit", body=body)
         return _parse_submit_response(data)
 
@@ -47,6 +51,9 @@ class AsyncTasksService:
         body: dict[str, object] = {"prompt": req.prompt}
         if req.timeout_ms is not None:
             body["timeout_ms"] = req.timeout_ms
+        # ★ 2026-11-28 (B2):同同步侧,带 user_id。
+        if req.user_id:
+            body["user_id"] = req.user_id
         data = await self._transport.request("POST", "/registry/tasks/submit", body=body)
         return _parse_submit_response(data)
 
